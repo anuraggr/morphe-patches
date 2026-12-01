@@ -13,6 +13,7 @@ import app.morphe.patcher.InstructionLocation.MatchAfterWithin
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.string
 import app.morphe.patches.reddit.shared.feedElementFieldFilters
+import app.morphe.patches.reddit.shared.feedElementGetLinkIdFingerprint
 import app.morphe.patches.reddit.shared.feedElementToStringFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -29,12 +30,8 @@ internal object PostTitleElementToStringFingerprint : Fingerprint(
  * The public link id method of the base class of all feed elements,
  * which is the superclass of [PostTitleElementToStringFingerprint].
  */
-internal object FeedElementGetLinkIdFingerprint : Fingerprint(
-    definingClass = { PostTitleElementToStringFingerprint.originalClassDef.superclass!! },
-    name = "getLinkId",
-    returnType = { "Ljava/lang/String;" },
-    parameters = { emptyList() }
-)
+internal val FeedElementGetLinkIdFingerprint =
+    feedElementGetLinkIdFingerprint(PostTitleElementToStringFingerprint)
 
 internal object PostTitleElementConstructorFingerprint : Fingerprint(
     classFingerprint = PostTitleElementToStringFingerprint,

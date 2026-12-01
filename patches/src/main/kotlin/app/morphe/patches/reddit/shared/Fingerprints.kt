@@ -87,3 +87,37 @@ internal fun feedElementFieldFilters() = listOf(
         location = MatchAfterImmediately()
     )
 )
+
+/**
+ * The public link id method of the base class of all feed elements,
+ * which is the superclass of [elementFingerprint].
+ */
+internal fun feedElementGetLinkIdFingerprint(elementFingerprint: Fingerprint) = Fingerprint(
+    definingClass = { elementFingerprint.originalClassDef.superclass!! },
+    name = "getLinkId",
+    returnType = { "Ljava/lang/String;" },
+    parameters = { emptyList() }
+)
+
+/**
+ * Main constructor of the feed element of a post, which holds the elements the post shows.
+ * It sets the link id and then the child elements.
+ */
+internal object PostElementConstructorFingerprint : Fingerprint(
+    classFingerprint = feedElementToStringFingerprint("PostElement"),
+    name = "<init>",
+    filters = listOf(
+        // Link id.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            type = "Ljava/lang/String;"
+        ),
+        // Children.
+        fieldAccess(
+            opcode = Opcode.IPUT_OBJECT,
+            definingClass = "this",
+            location = MatchAfterImmediately()
+        )
+    )
+)

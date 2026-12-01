@@ -15,29 +15,6 @@ import app.morphe.patches.reddit.shared.feedElementToStringFingerprint
 import com.android.tools.smali.dexlib2.Opcode
 
 /**
- * Main constructor of the feed element of a post, which holds the elements the post shows.
- * It sets the link id and then the child elements.
- */
-internal object PostElementConstructorFingerprint : Fingerprint(
-    classFingerprint = feedElementToStringFingerprint("PostElement"),
-    name = "<init>",
-    filters = listOf(
-        // Link id.
-        fieldAccess(
-            opcode = Opcode.IPUT_OBJECT,
-            definingClass = "this",
-            type = "Ljava/lang/String;"
-        ),
-        // Children.
-        fieldAccess(
-            opcode = Opcode.IPUT_OBJECT,
-            definingClass = "this",
-            location = MatchAfterImmediately()
-        )
-    )
-)
-
-/**
  * Main constructor of the feed element of a crosspost, which holds the post element of the
  * crossposted post.
  */

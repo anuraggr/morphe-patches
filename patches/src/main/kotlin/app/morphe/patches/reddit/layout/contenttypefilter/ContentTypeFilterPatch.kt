@@ -13,6 +13,7 @@ import app.morphe.patcher.util.addPatchInterface
 import app.morphe.patches.reddit.layout.flair.FeedElementProcessorFingerprint
 import app.morphe.patches.reddit.misc.settings.settingsPatch
 import app.morphe.patches.reddit.shared.Constants.COMPATIBILITY_REDDIT
+import app.morphe.patches.reddit.shared.PostElementConstructorFingerprint
 import app.morphe.patches.reddit.shared.feedElementToStringFingerprint
 import app.morphe.util.setExtensionIsPatchIncluded
 
