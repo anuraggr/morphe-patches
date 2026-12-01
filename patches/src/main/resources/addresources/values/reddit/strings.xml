@@ -221,6 +221,11 @@ To use an older version, you must &lt;b>uninstall&lt;/b> Reddit and then install
     <string name="morphe_keyword_filters_empty">No keyword filters</string>
     <string name="morphe_keyword_filters_hint">Regular expression</string>
     <string name="morphe_keyword_filters_invalid">Invalid regular expression: %s</string>
+    <string name="morphe_subreddit_filters_title">Subreddit filters</string>
+    <string name="morphe_subreddit_filters_summary">Hide feed posts from subreddits whose names match a regular expression. Matching ignores case. Posts are not hidden inside the community itself</string>
+    <string name="morphe_subreddit_filters_empty">No subreddit filters</string>
+    <string name="morphe_subreddit_filters_hint">Regular expression</string>
+    <string name="morphe_subreddit_filters_invalid">Invalid regular expression: %s</string>
     <string name="morphe_filters_saved">Refresh the feed to apply the changes</string>
 
     <string name="morphe_layout_media_viewer_title">Media viewer</string>
