@@ -103,6 +103,11 @@ public class BaseInAppDownloadsPatch {
     protected static final String UNSAVABLE_AUDIO_MIME_TYPE_PREFIX = "audio/webm";
 
     /**
+     * Itag of the highest Opus audio format, which the server only sends to Premium accounts.
+     */
+    private static final int OPUS_HIGH_QUALITY_ITAG = 774;
+
+    /**
      * Format of the caption urls of the app. The caption urls of visionOS have no format, and the server
      * then answers with a legacy format whose text is escaped twice, so the saved captions show
      * entities such as {@code &#39;} instead of an apostrophe.
@@ -627,7 +632,9 @@ public class BaseInAppDownloadsPatch {
      * <p>
      * Called off the main thread with the player response the app saves a video with.
      * If the server declines to save the video, or allows it but has no formats the app can save,
-     * the streams are fetched with another client.
+     * the streams are fetched with another client. A response that already has a downloadable
+     * Premium Opus format is kept instead, with that format marked savable, so the fetched
+     * guest streams do not replace the highest quality of the account.
      *
      * @param playerResponse Player response proto of the video.
      * @param saveStoryboards If the saved video needs the storyboards, which the seekbar thumbnails are made of.
@@ -668,6 +675,20 @@ public class BaseInAppDownloadsPatch {
             if (videoId.isEmpty()) {
                 Logger.printDebug(() -> "Declined offline player response has no video id");
                 return null;
+            }
+
+            // A Premium response already carries the highest Opus format in a url the app can save,
+            // even if the server marked no format savable or declined this save.
+            // Keep the formats of the account instead of fetching guest streams without them.
+            if ((!saveStoryboards || original.hasStoryboards())
+                    && hasSavableHighQualityOpus(original.getStreamingData())) {
+                Logger.printDebug(() -> "Keeping the premium Opus format of the original response: " + videoId);
+                SponsorBlockOfflineStorage.fetchAndSaveSegments(videoId);
+                return original.toBuilder()
+                        .setStreamingData(savableStreamingData(original.getStreamingData()))
+                        .setOfflineState(playableOfflineState(original.getOfflineState().getToken()))
+                        .build()
+                        .toByteArray();
             }
 
             StreamingDataRequest.StreamData streams = StreamingDataRequest.fetchRequestForDownload(
@@ -983,6 +1004,22 @@ public class BaseInAppDownloadsPatch {
             }
         }
         return count;
+    }
+
+    /**
+     * @return If YouTube Music can save the highest Opus format of the response, which the server
+     *         only sends to Premium accounts and only in a format with a url.
+     */
+    private static boolean hasSavableHighQualityOpus(OfflineStreamingData streamingData) {
+        if (!IS_YOUTUBE_MUSIC) {
+            return false;
+        }
+        for (OfflineStreamFormat format : streamingData.getAdaptiveFormatsList()) {
+            if (format.getItag() == OPUS_HIGH_QUALITY_ITAG && !format.getUrl().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

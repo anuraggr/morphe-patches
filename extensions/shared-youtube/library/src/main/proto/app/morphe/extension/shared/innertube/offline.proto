@@ -170,6 +170,8 @@ message OfflineStreamingData {
 }
 
 message OfflineStreamFormat {
+    optional int32 itag = 1;
+    optional string url = 2;
     optional string mimeType = 5;
     // Only formats with this flag are saved.
     optional bool offlineEligible = 58;
