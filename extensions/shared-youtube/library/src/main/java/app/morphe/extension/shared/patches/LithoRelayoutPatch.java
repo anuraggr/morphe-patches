@@ -131,6 +131,16 @@ public final class LithoRelayoutPatch {
         default CharSequence getUpdatedText(Spanned text) {
             return null;
         }
+
+        /**
+         * Called on the main thread for an outdated text that RenderNext laid out.
+         *
+         * @return If the updated text can replace the text even if it is cut with an ellipsis
+         *         in the bounds of the text, instead of showing the text until RenderNext lays it out again.
+         */
+        default boolean allowsEllipsizedReplacement() {
+            return false;
+        }
     }
 
     /**
@@ -530,6 +540,7 @@ public final class LithoRelayoutPatch {
      * Draws the updated texts of the outdated texts that RenderNext laid out, see {@link RelayoutSpan#getUpdatedText(Spanned)}.
      */
     private static void updateRenderNextTexts() {
+        Set<View> relaidOutRoots = new HashSet<>();
         ElementHostsPatch.forEachRenderNextDrawnText((view, text) -> {
             Object unit = text.unit();
             Layout layout = ElementHostsPatch.getTextLayout(unit);
@@ -540,9 +551,19 @@ public final class LithoRelayoutPatch {
                 if (span.isOutdated() && span.canRelayoutHost(view)) {
                     CharSequence updatedText = span.getUpdatedText(spanned);
                     if (updatedText != null) {
-                        final boolean replaced = ElementHostsPatch.replaceText(view, unit, layout, updatedText);
-                        Logger.printDebug(() -> (replaced ? "Updated RenderNext text: " : "RenderNext text does not fit: ")
-                                + updatedText);
+                        // Laying out the element again lays out its texts again, like Litho lays out its component trees again.
+                        View rootView = ElementHostsPatch.getRootView(view);
+                        if (rootView != null && relaidOutRoots.contains(rootView)) {
+                            // Already laid out again in this pass, with this updated text.
+                        } else if (rootView != null && ElementHostsPatch.relayoutElement(rootView)) {
+                            relaidOutRoots.add(rootView);
+                            Logger.printDebug(() -> "Relayout RenderNext text: " + updatedText);
+                        } else {
+                            final boolean replaced = ElementHostsPatch.replaceText(view, unit, layout, updatedText,
+                                    span.allowsEllipsizedReplacement());
+                            Logger.printDebug(() -> (replaced ? "Updated RenderNext text: " : "RenderNext text does not fit: ")
+                                    + updatedText);
+                        }
                     }
                     break;
                 }

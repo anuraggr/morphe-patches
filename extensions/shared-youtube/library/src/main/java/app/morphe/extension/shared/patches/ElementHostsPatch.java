@@ -148,6 +148,17 @@ public final class ElementHostsPatch {
     }
 
     /**
+     * Interface added to the RenderNext node tree processor class during patching.
+     */
+    public interface NodeTreeProcessorInterface {
+        /**
+         * Passes the element and the specs it was laid out with to the processor again,
+         * which lays out the element again, like Litho lays out its component tree again.
+         */
+        void patch_setMeasuredElement(byte[] element, int widthSpec, int heightSpec, @Nullable Object retainedState);
+    }
+
+    /**
      * Interface added to the RenderNext text paint unit class during patching.
      */
     public interface TextPaintUnitInterface {
@@ -213,6 +224,17 @@ public final class ElementHostsPatch {
     private static final Map<Object, byte[]> processorElements = Collections.synchronizedMap(new WeakHashMap<>());
 
     /**
+     * The width and height specs each RenderNext node tree processor last laid out its element with.
+     */
+    private static final Map<Object, int[]> processorSpecs = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * The retained state each RenderNext node tree processor last laid out its element with.
+     */
+    private static final Map<Object, Object> processorRetainedStates =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
      * The RenderNext node tree processor whose method runs on the thread, such as the one that lays out the texts
      * of its element. Not cleared when the method ends, as RenderNext lays out texts only for a processor.
      */
@@ -250,6 +272,19 @@ public final class ElementHostsPatch {
 
     /**
      * Injection point.
+     * The element, specs and retained state that a RenderNext node tree processor draws its element with.
+     */
+    public static void setProcessorMeasuredElement(Object processor, byte[] element, int widthSpec, int heightSpec,
+                                                   @Nullable Object retainedState) {
+        processorElements.put(processor, element);
+        processorSpecs.put(processor, new int[]{widthSpec, heightSpec});
+        if (retainedState != null) {
+            processorRetainedStates.put(processor, retainedState);
+        }
+    }
+
+    /**
+     * Injection point.
      * The root view that a RenderNext node tree processor draws its element in.
      */
     public static void setProcessorRootView(Object processor, View rootView) {
@@ -264,12 +299,39 @@ public final class ElementHostsPatch {
      */
     @Nullable
     public static byte[] getRootViewElement(@Nullable View view) {
-        if (view == null) {
+        Object processor = getProcessor(view);
+        return processor == null ? null : processorElements.get(processor);
+    }
+
+    @Nullable
+    private static Object getProcessor(@Nullable View rootView) {
+        if (rootView == null) {
             return null;
         }
-        WeakReference<Object> processor = rootViewProcessors.get(view);
-        Object processorObject = processor == null ? null : processor.get();
-        return processorObject == null ? null : processorElements.get(processorObject);
+        WeakReference<Object> processor = rootViewProcessors.get(rootView);
+        return processor == null ? null : processor.get();
+    }
+
+    /**
+     * Lays out the element drawn by the root view again with the specs it was laid out with,
+     * so RenderNext lays out its texts again, like Litho lays out its component tree again.
+     * Must be called on the main thread.
+     *
+     * @return If the element was laid out again.
+     */
+    public static boolean relayoutElement(@Nullable View rootView) {
+        Object processor = getProcessor(rootView);
+        if (!(processor instanceof NodeTreeProcessorInterface nodeTreeProcessor)) {
+            return false;
+        }
+        byte[] element = processorElements.get(processor);
+        int[] specs = processorSpecs.get(processor);
+        if (element == null || specs == null) {
+            return false;
+        }
+        nodeTreeProcessor.patch_setMeasuredElement(element, specs[0], specs[1],
+                processorRetainedStates.get(processor));
+        return true;
     }
 
     /**
@@ -679,17 +741,27 @@ public final class ElementHostsPatch {
 
     /**
      * Draws another text in place of the text of a RenderNext text paint unit, laid out with the same paint
-     * and in the same width and number of lines, until RenderNext lays out the text again.
+     * and in the same width and bounds, until RenderNext lays out the text again.
      * RenderNext lays out its elements in its native code, so a text can't be laid out bigger than it was.
      * Must be called on the main thread.
      *
-     * @param view   The view that draws the paint unit, which is invalidated.
-     * @param layout The current layout of the paint unit, see {@link #getTextLayout(Object)}.
+     * @param view            The view that draws the paint unit, which is invalidated.
+     * @param layout          The current layout of the paint unit, see {@link #getTextLayout(Object)}.
+     * @param allowEllipsized If the new text can be replaced even if it is cut with an ellipsis
+     *                        in the bounds while the text was not.
      * @return If the text was replaced. Not replaced if the new text does not fit, and is cut with an ellipsis
-     *         while the text was not, or if RenderNext laid out the paint unit again meanwhile.
+     *         while the text was not (unless ellipsized replacements are allowed),
+     *         or if RenderNext laid out the paint unit again meanwhile.
      */
-    public static boolean replaceText(View view, Object unit, Layout layout, CharSequence newText) {
-        final int lineCount = layout.getLineCount();
+    public static boolean replaceText(View view, Object unit, Layout layout, CharSequence newText,
+                                      boolean allowEllipsized) {
+        // The bounds of the paint unit are the height RenderNext laid out for the text, so a text
+        // replaced earlier with fewer lines does not cut the text replaced now to the lines it uses.
+        final Rect bounds = getBounds(view, unit);
+        final int lineHeight = layout.getLineBottom(0) - layout.getLineTop(0);
+        final int lineCount = lineHeight > 0 && bounds.height() > 0
+                ? Math.max(1, bounds.height() / lineHeight)
+                : layout.getLineCount();
         Layout newLayout = StaticLayout.Builder.obtain(newText, 0, newText.length(), layout.getPaint(), layout.getWidth())
                 .setAlignment(layout.getAlignment())
                 .setLineSpacing(layout.getSpacingAdd(), layout.getSpacingMultiplier())
@@ -697,11 +769,12 @@ public final class ElementHostsPatch {
                 .setEllipsize(TextUtils.TruncateAt.END)
                 .setMaxLines(lineCount)
                 .build();
-        if ((isEllipsized(newLayout) && !isEllipsized(layout)) || getTextLayout(unit) != layout) {
+        if ((!allowEllipsized && isEllipsized(newLayout) && !isEllipsized(layout))
+                || getTextLayout(unit) != layout) {
             return false;
         }
         setTextLayout(unit, newLayout);
-        view.invalidate();
+        invalidateWithLayers(view);
         return true;
     }
 

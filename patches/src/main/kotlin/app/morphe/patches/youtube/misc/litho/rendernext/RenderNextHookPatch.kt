@@ -47,6 +47,9 @@ private const val EXTENSION_IMAGE_PAINT_UNIT_INTERFACE =
 private const val EXTENSION_NODE_VIEW_INTERFACE =
     $$"Lapp/morphe/extension/shared/patches/ElementHostsPatch$NodeViewInterface;"
 
+private const val EXTENSION_NODE_TREE_PROCESSOR_INTERFACE =
+    $$"Lapp/morphe/extension/shared/patches/ElementHostsPatch$NodeTreeProcessorInterface;"
+
 private const val EXTENSION_SINGLE_PAINT_UNIT_INTERFACE =
     $$"Lapp/morphe/extension/shared/patches/ElementHostsPatch$SinglePaintUnitInterface;"
 
@@ -322,15 +325,30 @@ val renderNextHookPatch = patch(
         if (is_21_13_or_greater) {
             // The lists pass the element with the width of the list, and 21.28+ also without it.
             // 21.17 - 21.26 have two methods that pass the element with the width.
-            val setElementMethods = NodeTreeProcessorSetMeasuredElementFingerprint.matchAll().map { it.method } +
-                    if (is_21_28_or_greater) listOf(NodeTreeProcessorSetElementFingerprint.method) else emptyList()
-            setElementMethods.forEach {
-                it.addInstruction(
+            NodeTreeProcessorSetMeasuredElementFingerprint.matchAll().forEach {
+                it.method.addInstruction(
+                    0,
+                    "invoke-static/range { p0 .. p4 }, " +
+                            "$EXTENSION_CLASS->setProcessorMeasuredElement(Ljava/lang/Object;[BII" +
+                            "Ljava/lang/Object;)V"
+                )
+            }
+            if (is_21_28_or_greater) {
+                NodeTreeProcessorSetElementFingerprint.method.addInstruction(
                     0,
                     "invoke-static/range { p0 .. p1 }, " +
                             "$EXTENSION_CLASS->setProcessorElement(Ljava/lang/Object;[B)V"
                 )
             }
+
+            NodeTreeProcessorSetMeasuredElementFingerprint.classDef.addPatchInterface(
+                EXTENSION_NODE_TREE_PROCESSOR_INTERFACE,
+                "patch_setMeasuredElement",
+                """
+                    invoke-virtual { p0, p1, p2, p3, p4 }, $NODE_TREE_PROCESSOR_CLASS->${NodeTreeProcessorSetMeasuredElementFingerprint.method.name}([BIILcom/google/android/libraries/multiplatform/elements/ElementsRetainedState;)V
+                    return-void
+                """
+            )
 
             NodeTreeProcessorAttachFingerprint.method.addInstruction(
                 0,
